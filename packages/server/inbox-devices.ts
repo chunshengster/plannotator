@@ -2061,7 +2061,10 @@ export function createInboxDevices(context: InboxDevicesContext) {
       }
       doorHttpsPort = port.port;
       const served = new URL(url);
-      tailnet.address = `${served.hostname}:${served.port || "443"}`;
+      // PLANNOTATOR_TAILNET_HTTP=1: the door is plain http inside the tailnet,
+      // so the address must carry its scheme (an unschemed address is read as
+      // https by the far Inbox's checkTailnetAddress).
+      tailnet.address = process.env.PLANNOTATOR_TAILNET_HTTP === "1" ? served.origin : `${served.hostname}:${served.port || "443"}`;
       tailnet.error = null;
       hangup(true);
       return { ok: true };

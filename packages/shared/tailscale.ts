@@ -281,6 +281,10 @@ export function detectTailnetHost(run: TailscaleRunner = runTailscale): TailnetH
  * 8443 in front of whatever loopback port it has this run.
  */
 export function buildServeArgs(port: number, httpsPort: number = port): string[] {
+  // PLANNOTATOR_TAILNET_HTTP=1: publish over plain HTTP inside the tailnet
+  // (headscale and other control planes that cannot provision Tailscale's
+  // certificates). The tailnet itself is WireGuard-encrypted either way.
+  if (process.env.PLANNOTATOR_TAILNET_HTTP === "1") return ["serve", "--bg", `--http=${httpsPort}`, `http://127.0.0.1:${port}`];
   return ["serve", "--bg", `--https=${httpsPort}`, `http://127.0.0.1:${port}`];
 }
 
@@ -430,11 +434,13 @@ export function serveTargetIsLoopbackPort(target: string, port: number): boolean
  * pre-existing mapping echoed in the config dump) must not be advertised.
  */
 export function extractServeHttpsUrl(output: string, expectedPort: number): string | undefined {
-  for (const match of output.matchAll(/https:\/\/[^\s|]+/g)) {
+  // PLANNOTATOR_TAILNET_HTTP=1: the published URL is plain http (see buildServeArgs).
+  const scheme = process.env.PLANNOTATOR_TAILNET_HTTP === "1" ? "http:" : "https:";
+  for (const match of output.matchAll(/https?:\/\/[^\s|]+/g)) {
     const candidate = match[0].replace(/\/+$/, "");
     try {
       const url = new URL(candidate);
-      if (url.protocol !== "https:" || !url.hostname) continue;
+      if (url.protocol !== scheme || !url.hostname) continue;
       if (Number(url.port || "443") !== expectedPort) continue;
       return candidate;
     } catch {

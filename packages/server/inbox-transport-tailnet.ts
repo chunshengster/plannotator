@@ -27,6 +27,20 @@ const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const MAGIC_DNS = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.){2,}ts\.net$/i;
 
 /**
+ * A self-hosted tailnet's MagicDNS base domain (headscale), env-gated:
+ * `PLANNOTATOR_TAILNET_DOMAIN=example.com` takes `http(s)://*.example.com`
+ * as a door address the way `*.ts.net` over https is taken, for a tailnet
+ * whose control plane cannot provision Tailscale's certificates. Inside the
+ * tailnet the transport is still WireGuard-encrypted; this only names the
+ * domain the person declares to be their own tailnet.
+ */
+function customTailnetDomain(env: Record<string, string | undefined>): string | null {
+  const domain = env.PLANNOTATOR_TAILNET_DOMAIN?.trim().toLowerCase().replace(/\.$/, "");
+  if (!domain || !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)) return null;
+  return domain;
+}
+
+/**
  * Where an address came from. Loopback is taken from the first three only (outside a test sandbox).
  * - `typed_here`: the person typed it on this computer: Settings' address field in this Inbox's own window on its own
  *   port (`isWindowRequest`), or a flag to the CLI. A bare `localhost:59813` is read as `http://`.
@@ -55,6 +69,8 @@ export function checkTailnetAddress(raw: string, source: AddressSource, env: Rec
   if (url.username || url.password || (url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) return null;
   if (url.protocol === "https:" && MAGIC_DNS.test(url.hostname)) return url.origin;
   if (url.protocol === "http:" && LOOPBACK.has(url.hostname) && (source !== "elsewhere" || env.PLANNOTATOR_TEST_SANDBOX)) return url.origin;
+  const domain = customTailnetDomain(env);
+  if (domain && (url.protocol === "https:" || url.protocol === "http:") && (url.hostname === domain || url.hostname.endsWith(`.${domain}`))) return url.origin;
   return null;
 }
 
