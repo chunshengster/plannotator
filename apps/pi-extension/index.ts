@@ -585,13 +585,23 @@ export default function plannotator(pi: ExtensionAPI, deps: PlannotatorExtension
 
 	// ── Flags ────────────────────────────────────────────────────────────
 
-	pi.registerFlag("plan", {
-		description: "Start in plan mode (restricted exploration and planning)",
-		type: "boolean",
-		default: false,
-	});
+	// pi 1.10.3 ships a built-in plan-mode extension that also registers the
+	// "plan" flag, and two extensions may not own the same flag (the loader
+	// refuses the later one). Registering it here breaks pi outright on those
+	// builds, so read it from argv instead — the same value the flag store
+	// would hold for a boolean flag (planFlagFromArgv below).
 
 	// ── Helpers ──────────────────────────────────────────────────────────
+
+	/** `--plan` from argv: the built-in plan-mode extension owns the flag on pi ≥ 1.10.3. */
+	function planFlagFromArgv(): boolean {
+		for (const arg of process.argv) {
+			if (arg === "--plan") return true;
+			if (arg.startsWith("--plan=")) return arg !== "--plan=false";
+			if (arg === "--no-plan") return false;
+		}
+		return false;
+	}
 
 	function getPhaseProfile(): ReturnType<typeof resolvePhaseProfile> | undefined {
 		if (phase === "planning" || phase === "executing") {
@@ -2755,7 +2765,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
 		warnRuntimeTlsOnce((message) => ctx.ui.notify(message, "warning"));
 
 		// Check --plan flag
-		if (pi.getFlag("plan") === true) {
+		if (planFlagFromArgv()) {
 			phase = "planning";
 		}
 
